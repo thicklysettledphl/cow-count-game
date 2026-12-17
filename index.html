@@ -142,10 +142,10 @@ function newGame(){
 }
 function spawn(side,y,deco){
   const r=Math.random(),cx=side?396:84,land=!deco&&G.t>2;
-  let pick=land&&r<.13?'grave':land&&r<.25?'burger':land&&r<.32?'cream':r<.72?'cows':r<.83?'tree':r<.92?'house':'barn';
+  let pick=land&&r<.15?'grave':land&&r<.29?'burger':land&&r<.33?'cream':r<.72?'cows':r<.83?'tree':r<.92?'house':'barn';
   if(pick==='grave'&&G.ent.some(e=>e.type==='grave'&&e.side!==side&&e.y<460))pick='cows';
   if(pick==='cows'){
-    const n=1+Math.floor(Math.random()*(Math.random()<.35?5:3));
+    const n=1+Math.floor(Math.random()*(Math.random()<.25?4:3));
     for(let i=0;i<n;i++)G.ent.push({type:'cow',side,x:cx+rnd(-46,46),y:y-i*rnd(30,42),dir:Math.random()<.5?1:-1,by:[]});
     return n*36+20;
   }
