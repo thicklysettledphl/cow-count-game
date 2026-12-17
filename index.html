@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cow Count</title>
+<meta name="claude:search" content="A road-trip arcade game: steer your car between two lanes to count the cows on that side of the highway. Dodge graveyards, which wipe out your herd, and burger joints, which take half; swerve toward creameries to double it. One player, with a saved high score. Top-down cartoon highway with farm fields, cows, tombstones and roadside signs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--red:#d23a2c;--yel:#ffcb3d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#1d2329;color:#fff;font:16px/1.4 Nunito,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+.board{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;max-width:560px;width:100%;margin:0 auto;padding:2px 2px 6px}
+.pl{background:#2b343c;border-radius:12px;padding:4px 10px}
+.pl b{display:block;font:400 26px/1 'Lilita One',sans-serif;color:var(--yel)}
+.pl span{font-size:12px;color:#c9d3db}
+.pl.r{text-align:right}
+.trip{text-align:center;font-size:12px;color:#c9d3db;width:120px}
+h1{font:400 22px/1 'Lilita One',Impact,sans-serif;margin:0 0 3px;color:#fff}
+.bar{height:6px;background:#38424b;border-radius:9px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;width:0;background:var(--yel)}
+.win{flex:1;min-height:0;position:relative;display:grid;place-items:center}
+canvas{display:block;width:100%;height:100%;border-radius:14px;background:#5aa845;cursor:pointer}
+.stage{position:relative}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0f1a22cc;text-align:center;padding:20px;border-radius:14px}
+.ov[hidden]{display:none}
+.ov h2{font:400 clamp(30px,8vw,44px)/1.05 'Lilita One',sans-serif;margin:0 0 8px}
+.ov p{margin:0 0 16px;color:#dbe5ec;max-width:34ch}
+button{font:800 18px Nunito,sans-serif;min-height:48px;padding:10px 28px;border-radius:999px;border:0;background:var(--yel);color:#1b1b1b;cursor:pointer}
+.ov{touch-action:auto}
+.lbh{font:400 20px 'Lilita One',sans-serif;margin:0 0 6px;color:var(--yel)}
+.lb{list-style:none;padding:0;margin:0 auto 16px;max-width:260px;text-align:left}
+.lb li{display:flex;justify-content:space-between;gap:10px;padding:3px 12px;border-radius:8px}
+.lb li:first-child{background:#ffcb3d33}.lb li.me{background:var(--yel);color:#1b1b1b}
+#nf{margin:0 0 14px}#nf p{margin:0 0 8px;color:var(--yel);font-weight:800}
+#nm{font:16px Nunito,sans-serif;min-height:48px;padding:10px 16px;border-radius:999px;border:0;width:11em;user-select:text;-webkit-user-select:text}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+</style>
+</head>
+<body>
+<div class="board">
+<div class="pl"><span>You</span><b id="s0">0</b></div>
+<div class="trip"><h1>Cow Count</h1><span id="mi">120 mi to go</span> · <span id="mph">50 mph</span><div class="bar"><i id="pb"></i></div></div>
+<div class="pl r"><span>High score</span><b id="s1">0</b></div>
+</div>
+<div class="win" id="win"><div class="stage" id="stage">
+<canvas id="cv" aria-label="Cow Count: steer your car between lanes to count cows and dodge graveyards and burger joints"></canvas>
+<div class="ov" id="menu"><div>
+<h2>Cow Count</h2>
+<p>Tap left or right to change lanes. Count the cows on your side. Dodge graveyards (lose all) and burger joints (lose half). Creameries double your cows.</p>
+<h3 class="lbh" id="lbh" hidden>Leaderboard</h3><ol class="lb" id="lb0" hidden></ol>
+<button id="b1">Play</button>
+</div></div>
+<div class="ov" id="over" hidden><div>
+<h2 id="res">We're here!</h2>
+<p id="sub"></p>
+<form id="nf" hidden><p>You made the top 10! Type your name:</p><input id="nm" maxlength="12" autocomplete="nickname" aria-label="Your name"> <button id="sv">Save</button></form>
+<ol class="lb" id="lb1" hidden></ol>
+<button id="again">Drive again</button>
+</div></div>
+</div></div>
+<script>
+{
+const VW=480,RL=168,RR=312,MP=150,MILES=120,LX=[210,270];
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),$=i=>document.getElementById(i);
+let dpr=1,S=1,VH=624;
+const win=$('win'),ro=new ResizeObserver(()=>{const r=win.getBoundingClientRect();VH=Math.max(560,Math.min(900,VW*r.height/r.width));const w=Math.min(r.width,r.height*VW/VH),h=w*VH/VW;dpr=devicePixelRatio||1;S=w/VW;const st=$('stage').style;st.width=w+'px';st.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)});ro.observe(win);
+
+let state='menu',G;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function el(c,x,y,rx,ry,f,s){c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);if(f){c.fillStyle=f;c.fill()}if(s){c.strokeStyle=s;c.stroke()}}
+function rr(c,x,y,w,h,r,f){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=f;c.fill()}
+function label(c,t,x,y,col,bg){c.font="13px 'Lilita One',sans-serif";const w=c.measureText(t).width+10;rr(c,x-w/2,y-9,w,17,4,bg);c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(t,x,y+1)}
+
+function cow(c,x,y,dir,e){
+  c.save();c.translate(x,y);
+  if(e&&e.ghost){c.globalAlpha=Math.max(0,1-e.gt);c.translate(0,-e.gt*40)}
+  if(e&&e.food){c.restore();burgerIcon(c,x,y,9);return}
+  c.scale(dir,1);c.lineWidth=1.5;
+  const g=e&&e.ghost;
+  el(c,0,13,16,3,'#0002');
+  c.fillStyle=g?'#cfe':'#222';for(const l of[-11,-5,5,10])c.fillRect(l,4,3.5,9);
+  el(c,0,0,16,9.5,g?'#eefcff':'#fff',g?'#9bb':'#222');
+  if(!g){el(c,-6,-2,5,4.5,'#222');el(c,7,3,4,3,'#222');el(c,-12,4,3,3,'#222')}
+  el(c,18,-6,6.5,5.5,g?'#eefcff':'#fff',g?'#9bb':'#222');
+  el(c,22.5,-4,3.5,3,'#f3a3b2');
+  el(c,15,-11,2,3,g?'#9bb':'#222');
+  c.strokeStyle=g?'#9bb':'#222';c.beginPath();c.moveTo(-16,-2);c.quadraticCurveTo(-21,2,-19,9);c.stroke();
+  if(g){c.fillStyle='#456';c.fillRect(16,-8,2,2);c.fillRect(19,-8,2,2)}
+  c.restore();
+  if(e&&e.num&&!e.ghost&&!e.food){label(c,e.num,x,y-20,'#1b1b1b','#ffcb3d')}
+}
+function burgerIcon(c,x,y,r){
+  el(c,x,y-r*.35,r,r*.6,'#e0a04a');c.fillStyle='#e0a04a';c.fillRect(x-r,y+r*.3,r*2,r*.45);
+  c.fillStyle='#4aa832';c.fillRect(x-r*1.1,y-r*.1,r*2.2,r*.2);
+  c.fillStyle='#6b3a1e';c.fillRect(x-r,y+r*.08,r*2,r*.3);
+  c.fillStyle='#fff8';for(const d of[-.4,0,.4])c.fillRect(x+d*r,y-r*.6,1.5,1.5);
+}
+function grave(c,x,y){
+  rr(c,x-58,y-42,116,84,8,'#3f7a35');
+  c.fillStyle='#4e8a42';for(let i=0;i<6;i++)c.fillRect(x-50+i*19,y-30+(i%2)*30,10,3);
+  const st=[[-38,-12],[-12,-16],[14,-12],[38,-16],[-26,16],[2,18],[28,16]];
+  for(const[a,b]of st){rr(c,x+a-7,y+b-11,14,20,[7,7,1,1],'#a9b0b5');c.fillStyle='#7d858b';c.fillRect(x+a-4,y+b-4,8,2);c.fillRect(x+a-3,y+b,6,2)}
+  c.fillStyle='#c9ced2';c.fillRect(x+1,y-38,4,18);c.fillRect(x-4,y-33,14,4);
+  c.strokeStyle='#22282c';c.lineWidth=2;c.strokeRect(x-56,y-40,112,80);
+  c.fillStyle='#22282c';for(let i=-56;i<=56;i+=8){c.fillRect(x+i-1,y-44,2,6);c.fillRect(x+i-1,y+38,2,6)}
+}
+function burger(c,x,y){
+  rr(c,x-58,y-36,116,74,4,'#4a5057');
+  c.fillStyle='#ffcb3d';for(let i=0;i<5;i++)c.fillRect(x-52+i*16,y+12,3,22);
+  rr(c,x-56,y-32,70,40,3,'#b8322a');
+  c.fillStyle='#ffcb3d';c.fillRect(x-58,y-36,74,9);
+  c.fillStyle='#fff6d6';c.fillRect(x-48,y-20,16,14);c.fillRect(x-26,y-20,16,14);
+  c.fillStyle='#3a1d10';c.fillRect(x-6,y-18,10,26);
+  rr(c,x-46,y+16,20,12,4,'#2f6db5');rr(c,x-14,y+16,20,12,4,'#e8e8e8');
+  c.fillStyle='#333';c.fillRect(x+36,y-50,5,60);
+  rr(c,x+14,y-82,50,40,8,'#ffcb3d');burgerIcon(c,x+39,y-62,15);
+}
+function cream(c,x,y){
+  rr(c,x-58,y-40,116,82,16,'#bfeed8');
+  c.fillStyle='#fff';c.beginPath();c.moveTo(x-46,y+20);c.lineTo(x-46,y-14);c.lineTo(x-36,y-30);c.lineTo(x-8,y-40);c.lineTo(x+20,y-30);c.lineTo(x+30,y-14);c.lineTo(x+30,y+20);c.closePath();c.fill();
+  c.fillStyle='#f7a8c4';c.beginPath();c.moveTo(x-50,y-12);c.lineTo(x-38,y-32);c.lineTo(x-8,y-44);c.lineTo(x+22,y-32);c.lineTo(x+34,y-12);c.lineTo(x+22,y-20);c.lineTo(x-8,y-30);c.lineTo(x-38,y-20);c.closePath();c.fill();
+  rr(c,x-18,y-4,20,24,[10,10,0,0],'#7fd4b0');
+  c.fillStyle='#e0558a';for(const d of[-36,14])c.fillRect(x+d,y-8,12,12);
+  c.beginPath();c.moveTo(x+36,y-8);c.lineTo(x+58,y-8);c.lineTo(x+47,y+26);c.closePath();c.fillStyle='#e2a95c';c.fill();
+  c.strokeStyle='#b97f36';c.lineWidth=1;c.beginPath();c.moveTo(x+40,y-4);c.lineTo(x+50,y+16);c.moveTo(x+54,y-4);c.lineTo(x+44,y+16);c.stroke();
+  el(c,x+47,y-14,13,9,'#f7a8c4');el(c,x+47,y-25,10,8,'#fffaf0');el(c,x+49,y-33,4,4,'#d23a2c');
+}
+function tree(c,x,y){el(c,x+4,y+6,18,8,'#0002');el(c,x,y,17,16,'#2f6e2a');el(c,x-5,y-5,9,8,'#3f8a36')}
+function house(c,x,y){rr(c,x-24,y-16,48,34,2,'#f1ede4');c.fillStyle='#8a3b2e';c.beginPath();c.moveTo(x-30,y-14);c.lineTo(x,y-34);c.lineTo(x+30,y-14);c.fill();c.fillStyle='#3a6f9e';c.fillRect(x-16,y-6,9,9);c.fillRect(x+7,y-6,9,9);c.fillStyle='#6b3a1e';c.fillRect(x-4,y+4,8,14)}
+function barn(c,x,y){rr(c,x-26,y-18,52,38,2,'#c0392b');c.fillStyle='#7d2117';c.beginPath();c.moveTo(x-30,y-16);c.lineTo(x-18,y-32);c.lineTo(x+18,y-32);c.lineTo(x+30,y-16);c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.strokeRect(x-9,y-2,18,22);c.beginPath();c.moveTo(x-9,y-2);c.lineTo(x+9,y+20);c.moveTo(x+9,y-2);c.lineTo(x-9,y+20);c.stroke()}
+
+const H={grave:66,burger:80,cream:80,tree:22,house:34,barn:34};
+let best=0;try{best=+localStorage.getItem('cowcount3')||0}catch(e){}
+function newGame(){
+  const cars=[{col:'#d23a2c',y:VH-124,lane:0,x:LX[0],sc:0,ban:null}];
+  G={t:0,dist:0,lv:0,speed:130,off:0,cars,ent:[],pop:[],next:[60,140]};
+  for(let y=VH;y>-40;y-=110){spawn(0,y,1);spawn(1,y,1)}
+  syncUI();
+}
+function spawn(side,y,deco){
+  const r=Math.random(),cx=side?396:84,land=!deco&&G.t>2;
+  let pick=land&&r<.13?'grave':land&&r<.25?'burger':land&&r<.32?'cream':r<.72?'cows':r<.83?'tree':r<.92?'house':'barn';
+  if(pick==='grave'&&G.ent.some(e=>e.type==='grave'&&e.side!==side&&e.y<460))pick='cows';
+  if(pick==='cows'){
+    const n=1+Math.floor(Math.random()*(Math.random()<.35?5:3));
+    for(let i=0;i<n;i++)G.ent.push({type:'cow',side,x:cx+rnd(-46,46),y:y-i*rnd(30,42),dir:Math.random()<.5?1:-1,by:[]});
+    return n*36+20;
+  }
+  const kind=['grave','burger','cream'].includes(pick)?'land':'deco';
+  G.ent.push({type:pick,kind,side,x:cx+(kind==='land'?(side?8:-8):rnd(-40,40)),y:y-H[pick]});
+  return H[pick]*2+30;
+}
+const sideOf=c=>c.x<240?0:1;
+function steer(lane){if(state==='play')G.cars[0].lane=lane}
+function pop(x,y,t,col,z){G.pop.push({x,y,t,col,z:z||20,a:0})}
+function hit(ci,e){
+  const c=G.cars[ci],n=c.sc;
+  const mine=G.ent.filter(o=>o.type==='cow'&&o.by[ci]&&!o.ghost&&!o.food);
+  if(e.type==='grave'){c.sc=0;mine.forEach(o=>{o.ghost=1;o.gt=0});c.ban={t:'Graveyard!',s:n?n+' cows lost':'No cows to lose',c:'#22282c',a:0}}
+  if(e.type==='burger'){const k=Math.floor(n/2);c.sc=k;mine.forEach((o,i)=>{if(i%2===0)o.food=1});c.ban={t:'Burger joint!',s:n?(n-k)+' cows → burgers':'Nothing on the grill',c:'#d23a2c',a:0}}
+  if(e.type==='cream'){c.sc=n*2;c.ban={t:'Creamery!',s:n?n+' × 2 = '+n*2:'0 × 2 = still 0',c:'#e0558a',a:0}}
+  syncUI();
+}
+function syncUI(){
+  $('s0').textContent=G.cars[0].sc;$('s1').textContent=best;
+  const p=Math.min(1,G.dist/MP/MILES);$('mph').textContent=Math.round(G.speed/2.6)+' mph';$('pb').style.width=p*100+'%';
+  $('mi').textContent=p>=1?'Arrived!':Math.ceil(MILES*(1-p))+' mi to go';
+}
+function step(dt){
+  G.t+=dt;const lv=Math.floor(G.dist/MP/10);if(lv>G.lv){G.lv=lv;pop(VW/2,250,'Faster!','#fff',40)}G.speed=130+lv*40;
+  const d=G.speed*dt;G.dist+=d;G.off=(G.off+d)%40;
+  G.cars.forEach(c=>{c.y=VH-124;c.x+=(LX[c.lane]-c.x)*Math.min(1,dt*10);if(c.ban)c.ban.a+=dt});
+  for(const e of G.ent){
+    const py=e.y;e.y+=d;
+    if(e.ghost)e.gt+=dt*.8;
+    G.cars.forEach((c,i)=>{
+      if(py>=c.y||e.y<c.y||sideOf(c)!==e.side)return;
+      if(e.type==='cow'&&!e.ghost&&!e.food){c.sc++;e.by[i]=1;pop(e.x,e.y-24,'+1','#ffcb3d');syncUI()}
+      else if(e.kind==='land')hit(i,e);
+    });
+  }
+  G.ent=G.ent.filter(e=>e.y<VH+120&&!(e.ghost&&e.gt>1.2));
+  for(let s=0;s<2;s++){G.next[s]-=d;if(G.next[s]<=0&&G.dist<MP*(MILES-3))G.next[s]=spawn(s,-30)}
+  for(const p of G.pop){p.a+=dt;p.y-=dt*30}
+  G.pop=G.pop.filter(p=>p.a<1.1);
+  if(Math.floor(G.t*4)!==Math.floor((G.t-dt)*4))syncUI();
+  if(G.dist>=MP*MILES)finish();
+}
+function draw(){
+  if(!G)return;
+  ctx.setTransform(dpr*S,0,0,dpr*S,0,0);
+  ctx.fillStyle='#5aa845';ctx.fillRect(0,0,VW,VH);
+  ctx.fillStyle='#64b34f';
+  for(let y=-40;y<VH+40;y+=40)for(let i=0;i<5;i++){const yy=y+G.off;ctx.fillRect(10+i*34,yy+(i%2)*18,12,3);ctx.fillRect(322+i*34,yy+((i+1)%2)*18,12,3)}
+  ctx.fillStyle='#c8b98a';ctx.fillRect(RL-10,0,10,VH);ctx.fillRect(RR,0,10,VH);
+  ctx.fillStyle='#3b4249';ctx.fillRect(RL,0,RR-RL,VH);
+  ctx.fillStyle='#fff';ctx.fillRect(RL+4,0,3,VH);ctx.fillRect(RR-7,0,3,VH);
+  ctx.fillStyle='#ffcb3d';for(let y=-40;y<VH;y+=40){ctx.fillRect(VW/2-4,y+G.off,3,22);ctx.fillRect(VW/2+1,y+G.off,3,22)}
+  ctx.fillStyle='#6b4a2b';for(let y=-40;y<VH;y+=40){ctx.fillRect(RL-16,y+G.off,4,8);ctx.fillRect(RR+12,y+G.off,4,8)}
+  G.cars.forEach(c=>{const s=sideOf(c);ctx.fillStyle=c.col+'33';ctx.fillRect(s?RR+10:0,c.y-14,s?VW-RR-10:RL-10,28)});
+  const list=[...G.ent].sort((a,b)=>a.y-b.y);
+  for(const e of list){
+    if(e.type==='cow')cow(ctx,e.x,e.y,e.side?-e.dir:e.dir,e);
+    else({grave,burger,cream,tree,house,barn})[e.type](ctx,e.x,e.y);
+  }
+  G.cars.forEach(c=>car(ctx,c.x,c.y,c.col));
+  G.cars.forEach(c=>{const b=c.ban;if(!b||b.a>2.2)return;
+    const x=VW/2,y=c.y-70-Math.min(1,b.a*4)*10;ctx.globalAlpha=b.a>1.8?(2.2-b.a)/.4:1;
+    rr(ctx,x-90,y-30,180,60,12,b.c);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font="24px 'Lilita One',sans-serif";ctx.fillText(b.t,x,y-9);ctx.font="bold 14px Nunito,sans-serif";ctx.fillText(b.s,x,y+15);ctx.globalAlpha=1});
+  for(const p of G.pop){ctx.globalAlpha=Math.max(0,1-p.a);ctx.font=p.z+"px 'Lilita One',sans-serif";ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#1b1b1b';ctx.strokeText(p.t,p.x,p.y);ctx.fillStyle=p.col;ctx.fillText(p.t,p.x,p.y);ctx.globalAlpha=1}
+  if(state==='play'&&G.t<4){ctx.globalAlpha=Math.min(1,(4-G.t));ctx.font="22px 'Lilita One',sans-serif";ctx.textAlign='center';ctx.lineWidth=5;ctx.strokeStyle='#1b1b1b';ctx.fillStyle='#fff';
+    const t=['◀ tap to go left','tap to go right ▶'];
+    [[t[0],84],[t[1],396]].forEach(([s,x])=>{ctx.strokeText(s,x,VH-24);ctx.fillText(s,x,VH-24)});ctx.globalAlpha=1}
+}
+function car(c,x,y,col){
+  rr(c,x-20,y-34,40,72,10,'#0003');
+  c.fillStyle='#111';for(const[a,b]of[[-21,-24],[15,-24],[-21,14],[15,14]])c.fillRect(x+a,y+b,6,14);
+  rr(c,x-18,y-36,36,72,10,col);
+  rr(c,x-15,y-24,30,13,4,'#1e3d59');
+  rr(c,x-14,y-9,28,30,4,'#0002');
+  c.fillStyle='#8a5a2b';c.fillRect(x-18,y-6,3,26);c.fillRect(x+15,y-6,3,26);
+  rr(c,x-14,y+22,28,8,3,'#1e3d59');
+  c.fillStyle='#ffe9a8';c.fillRect(x-14,y-36,7,3);c.fillRect(x+7,y-36,7,3);
+}
+function finish(){
+  state='over';syncUI();const n=G.cars[0].sc,rec=n>best;
+  if(rec){best=n;try{localStorage.setItem('cowcount3',best)}catch(e){}}
+  $('res').textContent=LB[0]&&n>LB[0].score?'New #1 score!':rec?'New high score!':'You made it!';
+  const q=lbOk&&n>0&&(LB.length<10||n>LB[LB.length-1].score);$('nf').hidden=!q;mine=null;showLB();
+  if(q){try{$('nm').value=localStorage.getItem('cowname')||''}catch(e){}}
+  $('sub').textContent=`${n} cows at the end of the trip. High score: ${best}.`;
+  syncUI();$('over').hidden=false;
+}
+function start(){loadLB();
+  newGame();state='play';$('menu').hidden=true;$('over').hidden=true;
+}
+$('b1').onclick=start;
+let LB=[],lbOk=false,mine=null;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function showLB(){const h=LB.map((r,i)=>`<li class="${r.id===mine?'me':''}"><span>${i+1}. ${esc(r.name)}</span><b>${+r.score|0}</b></li>`).join('');
+  for(const id of['lb0','lb1']){$(id).innerHTML=h;$(id).hidden=!LB.length}$('lbh').hidden=!LB.length}
+async function loadLB(){try{const r=await fetch('/api/scores',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j)){LB=j;lbOk=true;showLB()}}}catch(e){}}
+$('nf').addEventListener('submit',async e=>{e.preventDefault();const name=$('nm').value.trim();if(!name)return $('nm').focus();
+  $('sv').disabled=true;try{localStorage.setItem('cowname',name)}catch(x){}
+  try{const r=await fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,score:G.cars[0].sc})});
+    if(!r.ok)throw 0;const j=await r.json();LB=j.list;mine=j.id;$('nf').hidden=true;showLB()}
+  catch(x){$('nf').querySelector('p').textContent="Couldn't save. Try again:"}
+  $('sv').disabled=false});
+loadLB();$('again').onclick=start;
+$('nm').addEventListener('keydown',e=>e.stopPropagation());
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();const r=cv.getBoundingClientRect();steer((e.clientX-r.left)/r.width<.5?0:1)});
+addEventListener('keydown',e=>{if(state!=='play'||e.repeat)return;const l={a:0,arrowleft:0,d:1,arrowright:1}[e.key.toLowerCase()];
+  if(l!=null){e.preventDefault();steer(l)}});
+let last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(state==='play')step(dt);draw();requestAnimationFrame(loop)}
+newGame();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
