@@ -242,8 +242,9 @@ $('b1').onclick=start;
 let LB=[],lbOk=false,mine=null;
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function showLB(){const h=LB.map((r,i)=>`<li class="${r.id===mine?'me':''}"><span>${i+1}. ${esc(r.name)}</span><b>${+r.score|0}</b></li>`).join('');
-  for(const id of['lb0','lb1']){$(id).innerHTML=h;$(id).hidden=!LB.length}$('lbh').hidden=!LB.length}
-async function loadLB(){try{const r=await fetch('/api/scores',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j)){LB=j;lbOk=true;showLB()}}}catch(e){}}
+  for(const id of['lb0','lb1']){$(id).innerHTML=h;$(id).hidden=!LB.length}$('lbh').hidden=!LB.length;$('lbh').textContent='Leaderboard'}
+async function loadLB(){try{const r=await fetch('/api/scores',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j)){LB=j;lbOk=true;showLB();if(!LB.length){$('lbh').hidden=false;$('lbh').textContent='Leaderboard: no scores yet'}return}}}catch(e){}
+  $('lbh').hidden=false;$('lbh').textContent='Leaderboard not connected'}
 $('nf').addEventListener('submit',async e=>{e.preventDefault();const name=$('nm').value.trim();if(!name)return $('nm').focus();
   $('sv').disabled=true;try{localStorage.setItem('cowname',name)}catch(x){}
   try{const r=await fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,score:G.cars[0].sc})});
